@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
@@ -17,8 +18,38 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     val currentTheme: StateFlow<String> = repository.themeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = "Spotify Dark"
+        initialValue = "Ocean Blue"
     )
+
+    val userName: StateFlow<String> = repository.userNameFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ""
+    )
+
+    val currentStreak: StateFlow<Int> = repository.currentStreakFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val elevenlabsApiKey: StateFlow<String> = repository.elevenlabsApiKeyFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ""
+    )
+
+    val elevenlabsVoiceId: StateFlow<String> = repository.elevenlabsVoiceIdFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "JBFqnCBsd6RMkjVDRZzb"
+    )
+
+    fun recordAppOpen() {
+        viewModelScope.launch {
+            repository.recordAppOpen()
+        }
+    }
 
     val currentTtsVoice: StateFlow<String?> = repository.ttsVoiceFlow.stateIn(
         scope = viewModelScope,
@@ -37,6 +68,24 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setTheme(themeName: String) {
         viewModelScope.launch {
             repository.saveTheme(themeName)
+        }
+    }
+
+    fun setUserName(name: String) {
+        viewModelScope.launch {
+            repository.saveUserName(name)
+        }
+    }
+
+    fun setElevenlabsApiKey(key: String) {
+        viewModelScope.launch {
+            repository.saveElevenlabsApiKey(key)
+        }
+    }
+
+    fun setElevenlabsVoiceId(voiceId: String) {
+        viewModelScope.launch {
+            repository.saveElevenlabsVoiceId(voiceId)
         }
     }
 
@@ -64,10 +113,36 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         initialValue = 0
     )
 
+    val notificationsEnabled: StateFlow<Boolean> = repository.notificationsEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    fun toggleNotifications(context: Context) {
+        viewModelScope.launch {
+            val isEnabledNow = notificationsEnabled.value
+            val newState = !isEnabledNow
+            repository.saveNotificationsEnabled(newState)
+            
+            if (newState) {
+                // Schedule with saved time
+                val h = repository.notificationHourFlow.first()
+                val m = repository.notificationMinuteFlow.first()
+                NotificationScheduler.scheduleDailyNotification(context, h, m)
+            } else {
+                // Cancel worker
+                androidx.work.WorkManager.getInstance(context).cancelUniqueWork("DailyVerseWork")
+            }
+        }
+    }
+
     fun setNotificationTime(context: Context, hour: Int, minute: Int) {
         viewModelScope.launch {
             repository.saveNotificationTime(hour, minute)
-            NotificationScheduler.scheduleDailyNotification(context, hour, minute)
+            if (notificationsEnabled.value) {
+                NotificationScheduler.scheduleDailyNotification(context, hour, minute)
+            }
         }
     }
 }

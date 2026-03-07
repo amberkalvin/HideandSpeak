@@ -59,6 +59,29 @@ class VerseViewModel(private val repository: VerseRepository) : ViewModel() {
             repository.deleteVerse(verse)
         }
     }
+
+    fun logPractice(verse: Verse) {
+        viewModelScope.launch {
+            // Check if practiced today
+            val currentTime = System.currentTimeMillis()
+            val lastPracticed = verse.lastPracticed ?: 0L
+            val lastCalendar = java.util.Calendar.getInstance().apply { timeInMillis = lastPracticed }
+            val currentCalendar = java.util.Calendar.getInstance().apply { timeInMillis = currentTime }
+            
+            val isSameDay = lastPracticed > 0L &&
+                lastCalendar.get(java.util.Calendar.YEAR) == currentCalendar.get(java.util.Calendar.YEAR) &&
+                lastCalendar.get(java.util.Calendar.DAY_OF_YEAR) == currentCalendar.get(java.util.Calendar.DAY_OF_YEAR)
+
+            if (!isSameDay) {
+                val newDaysPracticed = if (verse.daysPracticed < verse.targetDaysToMemorize) verse.daysPracticed + 1 else verse.daysPracticed
+                val updatedVerse = verse.copy(
+                    lastPracticed = currentTime,
+                    daysPracticed = newDaysPracticed
+                )
+                repository.updateVerse(updatedVerse)
+            }
+        }
+    }
 }
 
 class VerseViewModelFactory(private val repository: VerseRepository) : ViewModelProvider.Factory {

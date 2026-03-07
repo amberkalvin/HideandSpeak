@@ -13,12 +13,13 @@ object NotificationScheduler {
         context: Context, 
         hour: Int, 
         minute: Int,
-        policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE
+        policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        isFromWorker: Boolean = false
     ) {
-        val delayMinutes = calculateDelayMinutes(hour, minute)
+        val delayMillis = calculateDelayMillis(hour, minute, isFromWorker)
 
         val workRequest = OneTimeWorkRequestBuilder<DailyVerseWorker>()
-            .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
             .build()
 
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -28,7 +29,7 @@ object NotificationScheduler {
         )
     }
 
-    private fun calculateDelayMinutes(targetHour: Int, targetMinute: Int): Long {
+    private fun calculateDelayMillis(targetHour: Int, targetMinute: Int, isFromWorker: Boolean): Long {
         val now = Calendar.getInstance()
         
         val target = Calendar.getInstance().apply {
@@ -38,12 +39,11 @@ object NotificationScheduler {
             set(Calendar.MILLISECOND, 0)
         }
 
-        // If the target time has already passed today, schedule for tomorrow
-        if (target.before(now)) {
+        // If the target time has already passed today, or this is being scheduled by the worker itself, schedule for tomorrow
+        if (target.before(now) || isFromWorker) {
             target.add(Calendar.DAY_OF_YEAR, 1)
         }
 
-        val delayMillis = target.timeInMillis - now.timeInMillis
-        return TimeUnit.MILLISECONDS.toMinutes(delayMillis)
+        return target.timeInMillis - now.timeInMillis
     }
 }

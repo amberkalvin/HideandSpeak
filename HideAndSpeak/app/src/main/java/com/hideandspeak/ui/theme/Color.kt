@@ -13,6 +13,18 @@ val SpotifyOnSurface = Color(0xFFFFFFFF)
 val SpotifyOnSurfaceVariant = Color(0xFFB3B3B3) 
 val SpotifyError = Color(0xFFF15E6C)
 
+// --- Ocean Blue ---
+val OceanBackground = Color(0xFF04151F)
+val OceanSurface = Color(0xFF0D2A3A)
+val OceanSurfaceVariant = Color(0xFF163E56)
+val OceanPrimary = Color(0xFF0A848C) // Teal
+val OceanOnPrimary = Color(0xFFFFFFFF)
+val OceanOnBackground = Color(0xFFFFFFFF)
+val OceanOnSurface = Color(0xFFE2E8F0)
+val OceanOnSurfaceVariant = Color(0xFF94A3B8)
+val OceanError = Color(0xFFEF4444)
+val OceanAccent = Color(0xFFF0C05A) // Gold/Yellow
+
 // --- Midnight Blue ---
 val MidnightBackground = Color(0xFF0F172A)
 val MidnightSurface = Color(0xFF1E293B)

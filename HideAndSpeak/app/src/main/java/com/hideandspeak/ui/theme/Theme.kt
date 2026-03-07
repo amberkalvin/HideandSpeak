@@ -21,6 +21,17 @@ private val SpotifyColorScheme = darkColorScheme(
     error = SpotifyError
 )
 
+private val OceanColorScheme = darkColorScheme(
+    primary = OceanPrimary, onPrimary = OceanOnPrimary,
+    primaryContainer = OceanSurfaceVariant, onPrimaryContainer = OceanOnSurface,
+    secondary = OceanPrimary, onSecondary = OceanOnPrimary,
+    secondaryContainer = OceanSurfaceVariant, onSecondaryContainer = OceanOnSurface,
+    background = OceanBackground, surface = OceanSurface,
+    onBackground = OceanOnBackground, onSurface = OceanOnSurface,
+    surfaceVariant = OceanSurfaceVariant, onSurfaceVariant = OceanOnSurfaceVariant,
+    error = OceanError
+)
+
 private val MidnightColorScheme = darkColorScheme(
     primary = MidnightPrimary, onPrimary = MidnightOnPrimary,
     primaryContainer = MidnightSurfaceVariant, onPrimaryContainer = MidnightOnSurface,
@@ -67,7 +78,7 @@ private val MonochromeLightColorScheme = lightColorScheme(
 
 @Composable
 fun HideAndSpeakTheme(
-    themeName: String = "Spotify Dark",
+    themeName: String = "Ocean Blue",
     content: @Composable () -> Unit
 ) {
     val colorScheme = when (themeName) {
@@ -75,7 +86,8 @@ fun HideAndSpeakTheme(
         "Sunset Orange" -> SunsetColorScheme
         "Deep Purple" -> PurpleColorScheme
         "Light Monochrome" -> MonochromeLightColorScheme
-        else -> SpotifyColorScheme
+        "Spotify Dark" -> SpotifyColorScheme
+        else -> OceanColorScheme
     }
     
     val isLight = themeName == "Light Monochrome"

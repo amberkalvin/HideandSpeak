@@ -34,21 +34,42 @@ class DailyVerseWorker(
         val repo = SettingsRepository(applicationContext)
         val h = repo.notificationHourFlow.first()
         val m = repo.notificationMinuteFlow.first()
-        NotificationScheduler.scheduleDailyNotification(applicationContext, h, m)
+        NotificationScheduler.scheduleDailyNotification(
+            context = applicationContext, 
+            hour = h, 
+            minute = m, 
+            isFromWorker = true
+        )
         
         return Result.success()
     }
 
     private fun sendNotification(title: String, message: String) {
         val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "daily_verse_channel"
+        
+        // Use a new channel ID because Android locks channel settings (like sound) once created.
+        val channelId = "daily_verse_channel_v2"
+        val oldChannelId = "daily_verse_channel"
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Delete the old channel to avoid clutter in system settings
+            notificationManager.deleteNotificationChannel(oldChannelId)
+
             val channel = NotificationChannel(
                 channelId,
                 "Daily Bible Verse",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
+
+            // Set custom sound for the channel
+            val soundUri = android.net.Uri.parse("android.resource://${applicationContext.packageName}/${R.raw.heavenly}")
+            val audioAttributes = android.media.AudioAttributes.Builder()
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .build()
+                
+            channel.setSound(soundUri, audioAttributes)
+            
             notificationManager.createNotificationChannel(channel)
         }
 

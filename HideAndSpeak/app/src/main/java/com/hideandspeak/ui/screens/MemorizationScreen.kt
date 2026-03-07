@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.hideandspeak.data.Verse
 import kotlinx.coroutines.launch
@@ -37,9 +36,10 @@ fun MemorizationScreen(
     verse: Verse,
     verseViewModel: VerseViewModel,
     settingsViewModel: SettingsViewModel,
+    initialPage: Int = 0,
     onNavigateBack: () -> Unit
 ) {
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { 3 })
     val coroutineScope = rememberCoroutineScope()
     val titles = listOf("Read & Listen", "Fill in the Blank", "Recite")
     val context = LocalContext.current
@@ -97,15 +97,7 @@ fun MemorizationScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant, // Neutral theme-adaptive gradient start
-                            MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.background
-                        )
-                    )
-                )
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues)
         ) {
             TabRow(

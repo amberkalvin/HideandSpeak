@@ -9,19 +9,20 @@ import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
+@JvmSuppressWildcards
 interface VerseDao {
 
     // Insert a new verse; replace if it already exists
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertVerse(verse: Verse)
+    suspend fun insertVerse(verse: Verse): Long
 
     // Update an existing verse (e.g., when editing text or updating lastPracticed)
     @Update
-    suspend fun updateVerse(verse: Verse)
+    suspend fun updateVerse(verse: Verse): Int
 
     // Delete a specific verse
     @Delete
-    suspend fun deleteVerse(verse: Verse)
+    suspend fun deleteVerse(verse: Verse): Int
 
     // Get all verses, ordered by most recently added, excluding archived
     @Query("SELECT * FROM verses_table WHERE isArchived = 0 ORDER BY dateAdded DESC")

@@ -33,7 +33,14 @@ import java.util.*
 import kotlinx.coroutines.delay
 
 import com.hideandspeak.ui.viewmodels.SettingsViewModel
-import android.speech.tts.Voice
+import com.hideandspeak.api.ElevenLabsClient
+import com.hideandspeak.api.TtsRequest
+import android.media.MediaPlayer
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReadAndListenTab(verse: Verse, settingsViewModel: SettingsViewModel) {
@@ -41,6 +48,12 @@ fun ReadAndListenTab(verse: Verse, settingsViewModel: SettingsViewModel) {
     var isPlaying by remember { mutableStateOf(false) }
     val selectedVoiceName by settingsViewModel.currentTtsVoice.collectAsState()
     val currentRate by settingsViewModel.currentTtsRate.collectAsState()
+    val elevenlabsApiKey by settingsViewModel.elevenlabsApiKey.collectAsState()
+    val elevenlabsVoiceId by settingsViewModel.elevenlabsVoiceId.collectAsState()
+    
+    val coroutineScope = rememberCoroutineScope()
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
 
     var isTtsReady by remember { mutableStateOf(false) }
     val tts = remember(context) {
@@ -59,6 +72,7 @@ fun ReadAndListenTab(verse: Verse, settingsViewModel: SettingsViewModel) {
         onDispose {
             tts?.stop()
             tts?.shutdown()
+            mediaPlayer?.release()
         }
     }
 
@@ -83,8 +97,8 @@ fun ReadAndListenTab(verse: Verse, settingsViewModel: SettingsViewModel) {
         )
         
         for ((abbr, full) in abbreviations) {
-            // Match abbreviation at the start, ignoring case, potentially followed by a dot
-            val regex = Regex("(?i)^$abbr\\.?\\s*")
+            // Match abbreviation at the start, ensuring it's a full word, ignoring case, potentially followed by a dot
+            val regex = Regex("(?i)^$abbr\\b\\.?\\s*")
             if (regex.containsMatchIn(speechRef)) {
                 speechRef = speechRef.replaceRange(0, regex.find(speechRef)!!.range.last + 1, "$full ")
                 break
@@ -116,44 +130,113 @@ fun ReadAndListenTab(verse: Verse, settingsViewModel: SettingsViewModel) {
             onClick = {
                 if (isPlaying) {
                     tts?.stop()
-                    isPlaying = false
-                } else if (isTtsReady) {
-                    // Ensure the voice is set right before speaking
-                    if (selectedVoiceName != null) {
-                        try {
-                            val voice = tts?.voices?.find { it.name == selectedVoiceName }
-                            if (voice != null) {
-                                tts?.setVoice(voice)
-                                // Also ensure language is forced to voice locale
-                                tts?.setLanguage(voice.locale)
-                            } else {
-                                tts?.language = Locale.US
-                            }
-                        } catch (e: Exception) {
-                            tts?.language = Locale.US
-                        }
-                    } else {
-                        tts?.language = Locale.US
+                    mediaPlayer?.let {
+                        if (it.isPlaying) it.stop()
+                        it.release()
                     }
-
-                    tts?.setSpeechRate(currentRate)
-
+                    mediaPlayer = null
+                    isPlaying = false
+                } else {
                     val spokenReference = formatReferenceForSpeech(verse.reference)
                     val speechText = "$spokenReference. ${verse.text}. $spokenReference"
-                    tts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "TTS_ID")
-                    isPlaying = true
+                    
+                    if (elevenlabsApiKey.isNotEmpty()) {
+                        // Use ElevenLabs API
+                        isLoading = true
+                        coroutineScope.launch {
+                            try {
+                                val request = TtsRequest(text = speechText)
+                                val response = ElevenLabsClient.instance.textToSpeech(
+                                    apiKey = elevenlabsApiKey,
+                                    voiceId = elevenlabsVoiceId,
+                                    request = request
+                                )
+                                
+                                if (response.isSuccessful) {
+                                    val body = response.body()
+                                    if (body != null) {
+                                        // Save to cache
+                                        val tempFile = File(context.cacheDir, "elevenlabs_temp_${System.currentTimeMillis()}.mp3")
+                                        withContext(Dispatchers.IO) {
+                                            val inputStream = body.byteStream()
+                                            val outputStream = FileOutputStream(tempFile)
+                                            inputStream.copyTo(outputStream)
+                                            outputStream.close()
+                                            inputStream.close()
+                                        }
+                                        
+                                        // Play via MediaPlayer
+                                        mediaPlayer = MediaPlayer().apply {
+                                            setDataSource(tempFile.absolutePath)
+                                            prepare()
+                                            start()
+                                            setOnCompletionListener {
+                                                isPlaying = false
+                                                it.release()
+                                                tempFile.delete()
+                                            }
+                                        }
+                                        isPlaying = true
+                                        isLoading = false
+                                    } else {
+                                        isLoading = false
+                                    }
+                                } else {
+                                    // Fallback to native on API error
+                                    isLoading = false
+                                    fallbackToNativeTts(tts, speechText, selectedVoiceName, currentRate, { isPlaying = true })
+                                }
+                            } catch (e: Exception) {
+                                // Fallback to native on Network error
+                                isLoading = false
+                                fallbackToNativeTts(tts, speechText, selectedVoiceName, currentRate, { isPlaying = true })
+                            }
+                        }
+                    } else if (isTtsReady) {
+                        // Native TTS Fallback
+                        fallbackToNativeTts(tts, speechText, selectedVoiceName, currentRate, { isPlaying = true })
+                    }
                 }
             },
             modifier = Modifier.size(64.dp),
             contentPadding = PaddingValues(0.dp)
         ) {
-            Icon(
-                if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                contentDescription = if (isPlaying) "Stop" else "Play",
-                modifier = Modifier.size(32.dp)
-            )
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Icon(
+                    if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Stop" else "Play",
+                    modifier = Modifier.size(32.dp)
+                )
+            }
         }
     }
+}
+
+private fun fallbackToNativeTts(tts: TextToSpeech?, speechText: String, selectedVoiceName: String?, currentRate: Float, onPlay: () -> Unit) {
+    if (selectedVoiceName != null) {
+        try {
+            val voice = tts?.voices?.find { it.name == selectedVoiceName }
+            if (voice != null) {
+                tts?.setVoice(voice)
+                tts?.setLanguage(voice.locale)
+            } else {
+                tts?.language = Locale.US
+            }
+        } catch (e: Exception) {
+            tts?.language = Locale.US
+        }
+    } else {
+        tts?.language = Locale.US
+    }
+
+    tts?.setSpeechRate(currentRate)
+    tts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "TTS_ID")
+    onPlay()
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -53,6 +55,9 @@ fun SettingsScreen(
     val currentRate by viewModel.currentTtsRate.collectAsState()
     val currentHour by viewModel.notificationHour.collectAsState()
     val currentMinute by viewModel.notificationMinute.collectAsState()
+    val userName by viewModel.userName.collectAsState()
+    val elevenlabsApiKey by viewModel.elevenlabsApiKey.collectAsState()
+    val elevenlabsVoiceId by viewModel.elevenlabsVoiceId.collectAsState()
     val context = LocalContext.current
     
     var ttsVoices by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
@@ -116,6 +121,7 @@ fun SettingsScreen(
                         )
                     )
                 )
+                .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -128,9 +134,8 @@ fun SettingsScreen(
 
             // Theme Selector
             val themes = listOf(
-                Triple("Spotify Dark", Color(0xFF1ED760), Color(0xFF121212)),
+                Triple("Ocean Blue", Color(0xFF3B82F6), Color(0xFF0F172A)),
                 Triple("Midnight Blue", Color(0xFF38BDF8), Color(0xFF0F172A)),
-                Triple("Sunset Orange", Color(0xFFFB923C), Color(0xFF1C1917)),
                 Triple("Deep Purple", Color(0xFFA78BFA), Color(0xFF171026)),
                 Triple("Light Monochrome", Color(0xFF0F172A), Color(0xFFFAFAFA))
             )
@@ -185,6 +190,36 @@ fun SettingsScreen(
                 trailingContent = { Switch(checked = true, onCheckedChange = { /* TODO Build Out */ }) }
             )
 
+            var isEditingName by remember { mutableStateOf(false) }
+            var localUserName by remember { mutableStateOf(userName) }
+            
+            if (isEditingName) {
+                OutlinedTextField(
+                    value = localUserName,
+                    onValueChange = { localUserName = it },
+                    label = { Text("Your Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        IconButton(onClick = { 
+                            viewModel.setUserName(localUserName)
+                            isEditingName = false 
+                        }) {
+                            Icon(Icons.Default.Check, contentDescription = "Save Name")
+                        }
+                    }
+                )
+            } else {
+                ListItem(
+                    headlineContent = { Text("Your Name") },
+                    supportingContent = { Text(userName.ifEmpty { "Not set" }) },
+                    modifier = Modifier.clickable { 
+                        localUserName = userName
+                        isEditingName = true 
+                    }
+                )
+            }
+
             ListItem(
                 headlineContent = { Text("Daily Notification Time") },
                 supportingContent = { Text("Choose when to receive your verse reminder") },
@@ -204,6 +239,19 @@ fun SettingsScreen(
                         currentMinute,
                         false // 12-hour format
                     ).show()
+                }
+            )
+
+            // Add the Notification Sound button
+            ListItem(
+                headlineContent = { Text("Notification Sound") },
+                supportingContent = { Text("Choose a custom sound in Android Settings") },
+                modifier = Modifier.clickable {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "daily_verse_channel_v2")
+                    }
+                    context.startActivity(intent)
                 }
             )
 
@@ -232,9 +280,81 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
+            
+            // --- ElevenLabs Integration ---
+            var isEditingApiKey by remember { mutableStateOf(false) }
+            var localApiKey by remember { mutableStateOf(elevenlabsApiKey) }
+            
+            if (isEditingApiKey) {
+                OutlinedTextField(
+                    value = localApiKey,
+                    onValueChange = { localApiKey = it },
+                    label = { Text("ElevenLabs API Key (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        IconButton(onClick = { 
+                            viewModel.setElevenlabsApiKey(localApiKey)
+                            isEditingApiKey = false 
+                        }) {
+                            Icon(Icons.Default.Check, contentDescription = "Save API Key")
+                        }
+                    }
+                )
+            } else {
+                ListItem(
+                    headlineContent = { Text("ElevenLabs API Key") },
+                    supportingContent = { Text(if (elevenlabsApiKey.isEmpty()) "Not set" else "••••••••••••••••") },
+                    modifier = Modifier.clickable { 
+                        localApiKey = elevenlabsApiKey
+                        isEditingApiKey = true 
+                    }
+                )
+            }
 
-            // TTS Voice Dropdown
-            var expanded by remember { mutableStateOf(false) }
+            if (elevenlabsApiKey.isNotEmpty()) {
+                val elevenLabsVoices = listOf(
+                    "JBFqnCBsd6RMkjVDRZzb" to "George",
+                    "EXAVITQu4vr4xnSDxMaL" to "Bella",
+                    "ErXwobaYiN019PkySvjV" to "Antoni",
+                    "VR6AewLTigWG4xSOukaG" to "Rachel",
+                    "pNInz6obpgDQGcFmaJgB" to "Adam",
+                    "yoZ06aMxZJJ28mfd3POQ" to "Sam"
+                )
+                var expandedElevenLabs by remember { mutableStateOf(false) }
+
+                ExposedDropdownMenuBox(
+                    expanded = expandedElevenLabs,
+                    onExpandedChange = { expandedElevenLabs = !expandedElevenLabs }
+                ) {
+                    OutlinedTextField(
+                        value = elevenLabsVoices.find { it.first == elevenlabsVoiceId }?.second ?: "George",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("ElevenLabs Premium Voice") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedElevenLabs) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                    )
+                    
+                    ExposedDropdownMenu(
+                        expanded = expandedElevenLabs,
+                        onDismissRequest = { expandedElevenLabs = false }
+                    ) {
+                        elevenLabsVoices.forEach { (id, name) ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    viewModel.setElevenlabsVoiceId(id)
+                                    expandedElevenLabs = false
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Native TTS fallback dropdown
+                var expanded by remember { mutableStateOf(false) }
             
             ExposedDropdownMenuBox(
                 expanded = expanded,
@@ -276,6 +396,39 @@ fun SettingsScreen(
                     }
                 }
             }
+            } // <--- Close the else { Native TTS fallback block }
+
+            ListItem(
+                headlineContent = { Text("Change System Voice Engine") },
+                supportingContent = { Text("Install and select third-party high quality voices (like Speechify or Vocalizer) in Android Settings") },
+                modifier = Modifier.clickable {
+                    val intent = android.content.Intent("com.android.settings.TTS_SETTINGS")
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        val fallback = android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                        context.startActivity(fallback)
+                    }
+                }
+            )
+
+            ListItem(
+                headlineContent = { Text("Get More Voices") },
+                supportingContent = { Text("Search the Google Play Store for new Text-To-Speech engines") },
+                modifier = Modifier.clickable {
+                    val uri = android.net.Uri.parse("market://search?q=text to speech engine&c=apps")
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        // Fallback to web browser if Play Store app isn't found
+                        val webUri = android.net.Uri.parse("https://play.google.com/store/search?q=text%20to%20speech%20engine&c=apps")
+                        val webIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, webUri)
+                        context.startActivity(webIntent)
+                    }
+                }
+            )
 
             Text(
                 text = "About",
